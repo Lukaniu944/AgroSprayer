@@ -29,6 +29,12 @@ Czujnik 0-80 psi ma nominalny zakres ok. 5.52 bar. Programowy trip surowego cisn
 Litry, przeplyw, dawka i pozostala ciecz sa ESTYMOWANE z cisnienia, profilu dyszy, liczby czynnych koncowek i komend sekcji. Nie sa pomiarem przeplywu. Przeplywomierz nie jest uzywany; obieg powrotny pompy nie jest traktowany jako wydatek na belke.
 Szesci sekcji belki sa sterowane przez AgOpenGPS. Model zaklada zgodnosc komend sekcji z rzeczywistym otwarciem zaworow. Nie ma potwierdzenia polozenia zaworow sekcyjnych. Przy braku swiezych danych AOG, bledzie czujnika lub cisnieniu poza tabela zliczanie jest wstrzymywane.
 
+TOR POMIARU - LIMIT NAPIĘCIA A0
+ADS1115 jest zasilany napieciem 3.3 V. Ustawienie PGA +/-4.096 V okresla skale przetwarzania ADC, a NIE dopuszczalne napiecie pojedynczego wejscia A0. Wedlug karty katalogowej TI zalecane napiecie AIN wynosi od GND do VDD. Przy VDD=3.3 V utrzymuj A0 w zakresie 0..3.3 V. Granica bezwzgledna VDD+0.3 V nie jest zakresem normalnej pracy.
+Dzielnik 10k szeregowo / 20k do GND daje nominalnie V_A0 = V_czujnika * 20/(10+20) = V_czujnika * 2/3. PRESSURE_DIVIDER_RATIO=1.5 jest odwrotnym wspolczynnikiem programowym. Przy wyjsciu czujnika 0.5..4.5 V wejscie A0 wynosi nominalnie 0.333..3.000 V. Przy 5.0 V na wyjsciu czujnika A0 wyniosloby 3.333 V, czyli przekroczyloby VDD=3.3 V.
+Przed podlaczeniem sprawdz rzeczywiste napiecie A0 wzgledem GND przy minimalnym i maksymalnym wyjsciu czujnika oraz w mozliwych stanach bledu/zasilania. Uwzglednij tolerancje obu rezystorow. Nie dopuszczaj do przekroczenia VDD na A0. Programowa walidacja PRESSURE_VALID_MAX_V dziala dopiero po probkowaniu ADC i NIE chroni elektrycznie wejscia.
+Jesli dokumentacja konkretnego czujnika dopuszcza wyjscie powyzej 4.5 V lub napiecie bliskie 5 V, przed podlaczeniem dobierz bezpieczniejszy dzielnik albo odpowiedni bufor/ogranicznik. Po zmianie dzielnika zaktualizuj PRESSURE_DIVIDER_RATIO i testy. Nie polegaj na ustawieniu PGA +/-4.096 V ani na granicy bezwzglednej ukladu.
+Dokumentacja: TI ADS111x datasheet, Rev. E (2024): https://www.ti.com/lit/ds/symlink/ads1115.pdf
 REGULATOR I ZAWOR 12 V
 Regulator cisnienia jest wlaczany osobno w Ustawienia -> CISNIENIE / REGULATOR. AUTO sekcji AgOpenGPS samo nie uzbraja regulatora. Po restarcie regulator pozostaje rozbrojony.
 Impulsy AUTO sa ograniczone do 50-250 ms; sterownik zachowuje przerwe po impulsie i 100 ms dead-time. STOP uniewaznia token AUTO. Stare polecenie nie moze ponownie uzbroic automatu.
