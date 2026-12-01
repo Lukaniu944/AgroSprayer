@@ -123,7 +123,17 @@ float nozzle_target_pressure(float total,int count,const NozzleSettings &s){
     }
     return (low+high)/2;
 }
-float nozzle_target_bar(){if(profileFault)return NAN;int n=0;const auto &s=sprayer_display_state();for(int i=0;i<6;i++)if(s.sections[i])n+=ns.counts[i];return nozzle_target_pressure(targetFlowX10()/10.0f,n,ns);}
+float nozzle_target_bar(){
+    if (profileFault ||
+        (!bench_test_active() &&
+         !agrovolume::validConfiguredBoomWidth(ui_get_total_boom_width_m()))) {
+        return NAN;
+    }
+    int n=0;
+    const auto &s=sprayer_display_state();
+    for(int i=0;i<6;i++)if(s.sections[i])n+=ns.counts[i];
+    return nozzle_target_pressure(targetFlowX10()/10.0f,n,ns);
+}
 void nozzle_update(){
     const uint32_t now=millis();
     const uint8_t mask=liveSectionMask();
@@ -132,6 +142,8 @@ void nozzle_update(){
     float q=0;reading=false;
     if(profileFault)status="PROFIL DYSZY - WYMAGA ZAPISU";
     else if(bench_test_active())status="SYMULACJA";
+    else if(!agrovolume::validConfiguredBoomWidth(ui_get_total_boom_width_m()))
+        status="SZEROKOSC BELKI - USTAW 21.0 m";
     else if(!count){reading=true;status="SEKCJE WYLACZONE";}
     else if(!fresh)status="BRAK DANYCH SEKCJI";
     else if(!pressure_sensor_valid())status="BRAK CZUJNIKA";

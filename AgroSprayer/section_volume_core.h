@@ -9,6 +9,16 @@
 // Call settleBeforeSectionChange at the actual, timestamped mask transition,
 // then sample() immediately with the new mask and its estimated total flow.
 namespace agrovolume {
+constexpr float kExpectedBoomWidthM = 21.0f;
+constexpr float kBoomWidthToleranceM = 0.05f;
+
+// This build is configured for the user's six-section 21 m boom.
+// Reject a mismatched/corrupt NVS width sum before estimating dose or area.
+inline bool validConfiguredBoomWidth(float totalWidthM) {
+    return std::isfinite(totalWidthM) &&
+           std::fabs(totalWidthM - kExpectedBoomWidthM) <= kBoomWidthToleranceM;
+}
+
 // Preserve the earliest section-change timestamp until the next model tick.
 // Further transitions in that interval are deliberately not extrapolated.
 // UINT32_MAX is reserved as empty; an event at that exact millisecond is
