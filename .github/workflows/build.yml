@@ -1,7 +1,7 @@
 name: AgroSprayer checks
 on:
   push:
-    branches: [main, auto-regulator-bez-przeplywomierza, fix/sekcje-restart-150ms, fix/nozzle-rsm-table-bench]
+    branches: [main, auto-regulator-bez-przeplywomierza, fix/sekcje-restart-150ms]
   pull_request:
   workflow_dispatch:
 
