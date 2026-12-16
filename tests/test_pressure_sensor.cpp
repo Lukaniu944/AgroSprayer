@@ -1,5 +1,6 @@
 #include "pressure_sensor_core.h"
 #include "pressure_control_core.h"
+#include "valve_auto_gate_core.h"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -117,6 +118,45 @@ int main() {
     cooldown.driverCanPulse = true;
     test(cooldownController.step(cooldown).direction == -1 && cooldownController.armed(),
          "AUTO resumes after driver dead-time");
+
+    // Exercise the same hardware-independent watchdog state machine used by
+    // valve_test.cpp: fault entry invalidates AUTO once, holds outputs off,
+    // and recovery never restores the old permit.
+    {
+        valvegate::AutoPulsePermit permit;
+        const uint32_t staleGeneration = permit.generation();
+        test(permit.arm(staleGeneration), "AUTO permit arms before watchdog fault");
+        test(permit.allows(), "AUTO permit is active before watchdog fault");
+
+        valvegate::WatchdogState watchdog;
+        auto decision = valvegate::watchdogStep(watchdog, false);
+        test(!decision.forceOutputsOff && !decision.invalidateAutoPermit,
+             "healthy watchdog tick leaves AUTO permit unchanged");
+
+        decision = valvegate::watchdogStep(watchdog, true);
+        test(decision.forceOutputsOff && decision.invalidateAutoPermit,
+             "pressure fault forces outputs off and invalidates AUTO");
+        if (decision.invalidateAutoPermit) permit.stop();
+        test(!permit.allows(), "pressure fault disables the previous AUTO permit");
+
+        decision = valvegate::watchdogStep(watchdog, true);
+        test(decision.forceOutputsOff && !decision.invalidateAutoPermit,
+             "persistent fault keeps outputs off without repeated generation changes");
+
+        decision = valvegate::watchdogStep(watchdog, false);
+        test(!decision.forceOutputsOff && !decision.invalidateAutoPermit,
+             "pressure recovery does not issue an AUTO enable");
+        test(!permit.arm(staleGeneration),
+             "pre-fault generation cannot re-arm after pressure recovery");
+        test(!permit.allows(), "AUTO remains disabled after pressure recovery");
+
+        const uint32_t freshGeneration = permit.generation();
+        test(permit.arm(freshGeneration),
+             "explicit new arm can enable AUTO after pressure recovery");
+        decision = valvegate::watchdogStep(watchdog, true);
+        test(decision.forceOutputsOff && decision.invalidateAutoPermit,
+             "a subsequent pressure fault invalidates the newly armed permit");
+    }
 
     std::cout << "OK: " << checks << " pressure sensor/interlock assertions passed\n";
 }
