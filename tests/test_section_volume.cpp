@@ -13,6 +13,17 @@ int main() {
         ++checks;
     };
     auto near = [](double a, double b) { return std::fabs(a - b) < 1e-8; };
+    check(agrovolume::validConfiguredBoomWidth(21.0f),
+          "configured six-section boom accepts the 21.0 m total");
+    check(agrovolume::validConfiguredBoomWidth(20.96f) &&
+          agrovolume::validConfiguredBoomWidth(21.04f),
+          "boom-width validation tolerates float rounding only");
+    check(!agrovolume::validConfiguredBoomWidth(20.94f) &&
+          !agrovolume::validConfiguredBoomWidth(21.06f),
+          "boom-width validation rejects a physically different total");
+    check(!agrovolume::validConfiguredBoomWidth(NAN) &&
+          !agrovolume::validConfiguredBoomWidth(INFINITY),
+          "boom-width validation rejects non-finite NVS values");
     agroaog::TelemetryGapLatch gap;
     check(!gap.take(), "telemetry gap latch starts clear");
     gap.note();
