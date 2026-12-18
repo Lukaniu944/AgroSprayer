@@ -1708,9 +1708,7 @@ static void network_keyboard_render()
             network_keyboard_add_key(x, 84, widths[i], symbols[i], codes[i]);
             x += widths[i] + 8;
         }
-        network_keyboard_add_key(300, 132, 180, "ABC / ZNAKI", -4);
-        network_keyboard_add_key(520, 132, 180, "ZAMKNIJ", -5);
-        network_keyboard_add_key(740, 132, 180, "GOTOWE", -5);
+        network_keyboard_add_key(420, 132, 180, "GOTOWE", -5);
         return;
     }
 
@@ -1738,7 +1736,7 @@ static void network_keyboard_render()
     } else {
         const char *row1 = "1234567890";
         const char *row2 = "@#$%&*-+()";
-        const char *row3 = "!?/;:'\\"";
+        const char *row3 = "!?/;:'";
         for (int i = 0; i < 10; ++i) {
             char key[2] = {row1[i], 0};
             network_keyboard_add_key(28 + i * 93, 36, 86, key, (unsigned char)row1[i]);
