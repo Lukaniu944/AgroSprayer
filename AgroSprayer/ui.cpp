@@ -1677,8 +1677,11 @@ static void network_field_focus_cb(lv_event_t *e)
     lv_obj_t *field = (lv_obj_t *)lv_event_get_target(e);
     if (!networkKeyboard || !field) return;
     network_scan_hide();
+    // Pokaż klawiaturę już przy dotknięciu pola; samo CLICKED bywa pomijane
+    // przez sterownik dotyku podczas zmiany aktywnego panelu.
     lv_keyboard_set_textarea(networkKeyboard, field);
     lv_obj_clear_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(networkKeyboard);
 }
 
 static void network_keyboard_event_cb(lv_event_t *e)
@@ -1702,12 +1705,18 @@ static void network_select_cb(lv_event_t *e)
     lv_textarea_set_text(networkSsid, networkScanEntries[index].ssid);
     if (!sameNetwork) lv_textarea_set_text(networkPassword, "");
     network_scan_hide();
-    network_keyboard_hide();
     if (networkStatus) {
         set_label_text_if_changed(networkStatus,
             networkScanEntries[index].secured
                 ? "Wybrano siec zabezpieczona. Wpisz haslo hotspotu."
                 : "Wybrano siec otwarta. Haslo nie jest wymagane.");
+    }
+    // Po wybraniu sieci od razu otwórz klawiaturę dla hasła.
+    if (networkKeyboard && networkPassword) {
+        lv_keyboard_set_mode(networkKeyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+        lv_keyboard_set_textarea(networkKeyboard, networkPassword);
+        lv_obj_clear_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(networkKeyboard);
     }
 }
 
@@ -1880,6 +1889,7 @@ static void create_network_settings()
     lv_textarea_set_one_line(networkSsid, true);
     lv_textarea_set_max_length(networkSsid, 32);
     lv_textarea_set_placeholder_text(networkSsid, "Wybierz z listy lub wpisz nazwe");
+    lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_PRESSED, nullptr);
     lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     home_text(scrNetworkSettings, "HASLO HOTSPOTU", 40, 174, C_TEXT(), &lv_font_montserrat_16);
@@ -1890,6 +1900,7 @@ static void create_network_settings()
     lv_textarea_set_password_mode(networkPassword, true);
     lv_textarea_set_max_length(networkPassword, 63);
     lv_textarea_set_placeholder_text(networkPassword, "Haslo hotspotu (co najmniej 8 znakow)");
+    lv_obj_add_event_cb(networkPassword, network_field_focus_cb, LV_EVENT_PRESSED, nullptr);
     lv_obj_add_event_cb(networkPassword, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     home_text(scrNetworkSettings, "IP KOMPUTERA", 40, 236, C_TEXT(), &lv_font_montserrat_16);
@@ -1899,6 +1910,7 @@ static void create_network_settings()
     lv_textarea_set_one_line(networkHost, true);
     lv_textarea_set_max_length(networkHost, 15);
     lv_textarea_set_placeholder_text(networkHost, "Np. 172.20.10.2");
+    lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_PRESSED, nullptr);
     lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     networkStatus = home_text(scrNetworkSettings, "Wybierz siec Wi-Fi, wpisz haslo i IP komputera.",
