@@ -1,7 +1,7 @@
 name: AgroSprayer checks
 on:
   push:
-    branches: [main, auto-regulator-bez-przeplywomierza, fix/sekcje-restart-150ms, feat/wifi-aog-touch-config-bench, feat/wifi-scan-touch-config-bench]
+    branches: [main, auto-regulator-bez-przeplywomierza, fix/sekcje-restart-150ms, feat/wifi-aog-touch-config-bench, feat/wifi-scan-touch-config-bench, fix/wifi-keyboard-touch-bench]
   pull_request:
   workflow_dispatch:
 
@@ -29,9 +29,9 @@ jobs:
 
   esp32-build:
     if: >-
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/wifi-aog-touch-config-bench' || github.ref == 'refs/heads/feat/wifi-scan-touch-config-bench')) ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/feat/wifi-aog-touch-config-bench' || github.ref == 'refs/heads/feat/wifi-scan-touch-config-bench')) ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/wifi-aog-touch-config-bench')
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/feat/wifi-aog-touch-config-bench' || github.ref == 'refs/heads/feat/wifi-scan-touch-config-bench' || github.ref == 'refs/heads/fix/wifi-keyboard-touch-bench')) ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/feat/wifi-aog-touch-config-bench' || github.ref == 'refs/heads/feat/wifi-scan-touch-config-bench' || github.ref == 'refs/heads/fix/wifi-keyboard-touch-bench')) ||
+      (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feat/wifi-aog-touch-config-bench' || github.event.pull_request.head.ref == 'fix/wifi-keyboard-touch-bench'))
     needs: pressure-logic
     runs-on: ubuntu-latest
     steps:
