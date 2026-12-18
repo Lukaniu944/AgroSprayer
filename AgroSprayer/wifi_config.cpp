@@ -45,7 +45,7 @@ bool save(const char *ssid, const char *password, const char *hostIp) {
     const size_t passLen = strlen(password);
     IPAddress parsed;
     if (ssidLen == 0 || ssidLen > 32 || passLen > 63 ||
-        (passLen != 0 && passLen < 8) || !validHost(hostIp, parsed)) return false;
+        (passLen < 8) || !validHost(hostIp, parsed)) return false;
 
     Preferences prefs;
     if (!prefs.begin("agronet", false)) return false;
