@@ -4,6 +4,7 @@
 #include "board_config.h"
 #include "sprayer_state.h"
 #include "aog.h"
+#include "wifi_config.h"
 #include "flowmeter.h"
 
 #include <lvgl.h>
@@ -123,6 +124,11 @@ static lv_obj_t *scrSettings = nullptr;
 static lv_obj_t *scrNavigation = nullptr;
 static void load_navigation_cb(lv_event_t *);
 static lv_obj_t *scrSettingsDetail = nullptr;
+static lv_obj_t *scrNetworkSettings = nullptr;
+static lv_obj_t *networkSsid = nullptr, *networkPassword = nullptr, *networkHost = nullptr;
+static lv_obj_t *networkKeyboard = nullptr, *networkStatus = nullptr;
+static void network_open_cb(lv_event_t *);
+static void network_refresh();
 static lv_obj_t *lblSettingsDetailTitle = nullptr;
 static lv_obj_t *settingsDetailPanel = nullptr;
 static void create_section_editor();
@@ -1639,6 +1645,139 @@ static void nozzle_open_cb(lv_event_t *){
     auto *save=home_control(nozzlePanel,482,330,450,50,"ZAPISZ",nozzle_save_cb);set_button_state(save,true);
     nozzle_editor_refresh();lv_screen_load(scrSettingsDetail);
 }
+
+// Konfiguracja Wi-Fi i adresu komputera z AgOpenGPS.
+// Pola sa edytowane klawiatura ekranowa LVGL; haslo pozostaje zamaskowane.
+static void network_back_cb(lv_event_t *)
+{
+    if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+    if (scrSettings) lv_screen_load(scrSettings);
+}
+
+static void network_field_focus_cb(lv_event_t *e)
+{
+    lv_obj_t *field = (lv_obj_t *)lv_event_get_target(e);
+    if (!networkKeyboard || !field) return;
+    lv_keyboard_set_textarea(networkKeyboard, field);
+    lv_obj_clear_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void network_keyboard_event_cb(lv_event_t *e)
+{
+    const lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
+        if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+        if (networkSsid) lv_obj_clear_state(networkSsid, LV_STATE_FOCUSED);
+        if (networkPassword) lv_obj_clear_state(networkPassword, LV_STATE_FOCUSED);
+        if (networkHost) lv_obj_clear_state(networkHost, LV_STATE_FOCUSED);
+    }
+}
+
+static void network_refresh()
+{
+    if (!networkStatus) return;
+    char text[100];
+    snprintf(text, sizeof(text), "Wi-Fi: %s   |   AgOpenGPS: %s   |   UDP RX %u / TX %u",
+             agronet::wifiStatusText(),
+             agronet::settings().configured ? agronet::settings().hostIp : "BRAK IP",
+             (unsigned)AOG_RX_PORT, (unsigned)AOG_TX_PORT);
+    set_label_text_if_changed(networkStatus, text);
+}
+
+static void network_save_cb(lv_event_t *)
+{
+    if (!networkSsid || !networkPassword || !networkHost) return;
+    const bool saved = agronet::save(lv_textarea_get_text(networkSsid),
+                                     lv_textarea_get_text(networkPassword),
+                                     lv_textarea_get_text(networkHost));
+    if (!saved) {
+        set_label_text_if_changed(networkStatus,
+            "BLAD: sprawdz SSID, haslo (min. 8 znakow) i adres IP komputera.");
+        return;
+    }
+    agronet::connect();
+    network_refresh();
+    set_label_text_if_changed(networkStatus, "ZAPISANO. Trwa laczenie z hotspotem...");
+    if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void network_connect_cb(lv_event_t *)
+{
+    if (!agronet::settings().configured) {
+        set_label_text_if_changed(networkStatus, "Najpierw wpisz SSID, haslo i IP komputera, potem ZAPISZ.");
+        return;
+    }
+    agronet::connect();
+    set_label_text_if_changed(networkStatus, "Ponawiam polaczenie Wi-Fi...");
+}
+
+static void network_open_cb(lv_event_t *)
+{
+    if (!scrNetworkSettings) return;
+    const agronet::Settings &s = agronet::settings();
+    if (networkSsid) lv_textarea_set_text(networkSsid, s.ssid);
+    if (networkPassword) lv_textarea_set_text(networkPassword, s.password);
+    if (networkHost) lv_textarea_set_text(networkHost, s.hostIp);
+    if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+    network_refresh();
+    lv_screen_load(scrNetworkSettings);
+}
+
+static void create_network_settings()
+{
+    scrNetworkSettings = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(scrNetworkSettings, C_BG(), 0);
+    lv_obj_set_style_bg_opa(scrNetworkSettings, LV_OPA_COVER, 0);
+    lv_obj_set_scrollable(scrNetworkSettings, false);
+
+    lv_obj_t *top = panel(scrNetworkSettings, 4, 4, 1016, 62, C_BORDER());
+    button(top, 12, 9, 100, 44, "< WROC", network_back_cb);
+    home_text(top, "WI-FI / AGOPENGPS", 136, 16, C_TEXT(), &home_font_24);
+    home_text(scrNetworkSettings, "Polacz ESP32 z hotspotem i wpisz adres IPv4 komputera z AgOpenGPS.",
+              34, 78, C_MUTED(), &lv_font_montserrat_16);
+
+    home_text(scrNetworkSettings, "NAZWA SIECI (SSID)", 40, 112, C_TEXT(), &lv_font_montserrat_16);
+    networkSsid = lv_textarea_create(scrNetworkSettings);
+    lv_obj_set_pos(networkSsid, 260, 100);
+    lv_obj_set_size(networkSsid, 700, 48);
+    lv_textarea_set_one_line(networkSsid, true);
+    lv_textarea_set_max_length(networkSsid, 32);
+    lv_textarea_set_placeholder_text(networkSsid, "Nazwa hotspotu iPhone");
+    lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_FOCUSED, nullptr);
+
+    home_text(scrNetworkSettings, "HASLO HOTSPOTU", 40, 174, C_TEXT(), &lv_font_montserrat_16);
+    networkPassword = lv_textarea_create(scrNetworkSettings);
+    lv_obj_set_pos(networkPassword, 260, 162);
+    lv_obj_set_size(networkPassword, 700, 48);
+    lv_textarea_set_one_line(networkPassword, true);
+    lv_textarea_set_password_mode(networkPassword, true);
+    lv_textarea_set_max_length(networkPassword, 63);
+    lv_textarea_set_placeholder_text(networkPassword, "Haslo hotspotu (co najmniej 8 znakow)");
+    lv_obj_add_event_cb(networkPassword, network_field_focus_cb, LV_EVENT_FOCUSED, nullptr);
+
+    home_text(scrNetworkSettings, "IP KOMPUTERA", 40, 236, C_TEXT(), &lv_font_montserrat_16);
+    networkHost = lv_textarea_create(scrNetworkSettings);
+    lv_obj_set_pos(networkHost, 260, 224);
+    lv_obj_set_size(networkHost, 700, 48);
+    lv_textarea_set_one_line(networkHost, true);
+    lv_textarea_set_max_length(networkHost, 15);
+    lv_textarea_set_placeholder_text(networkHost, "Np. 172.20.10.2");
+    lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_FOCUSED, nullptr);
+
+    networkStatus = home_text(scrNetworkSettings, "Wpisz dane hotspotu i adres IP komputera.",
+                              40, 282, C_GREEN(), &lv_font_montserrat_16);
+    button(scrNetworkSettings, 40, 314, 280, 38, "ZAPISZ I POLACZ", network_save_cb);
+    button(scrNetworkSettings, 334, 314, 250, 38, "POLACZ PONOWNIE", network_connect_cb);
+    button(scrNetworkSettings, 598, 314, 250, 38, "WROC DO USTAWIEN", network_back_cb);
+
+    networkKeyboard = lv_keyboard_create(scrNetworkSettings);
+    lv_obj_set_pos(networkKeyboard, 54, 356);
+    lv_obj_set_size(networkKeyboard, 916, 236);
+    lv_keyboard_set_mode(networkKeyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_keyboard_add_event_cb(networkKeyboard, network_keyboard_event_cb, LV_EVENT_ALL, nullptr);
+    lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void create_quick_settings()
 {
     lv_obj_t *heading=panel(scrSettings,12,8,1000,56,C_BORDER());
@@ -1666,8 +1805,12 @@ static void create_quick_settings()
     lv_obj_set_style_text_font(lv_obj_get_child(pressure,0),&home_font_18,0);
     lv_obj_t *bench=button(scrSettings,624,316,388,104,"TEST NA BIURKU\nSymulacja predkosci i przeplywu",settings_detail_cb,(void *)"TEST NA BIURKU");
     lv_obj_set_style_text_font(lv_obj_get_child(bench,0),&home_font_18,0);
-    button(scrSettings,624,432,188,76,"DIAGNOSTYKA",diagnostics_open_cb);
-    button(scrSettings,824,432,188,76,"ZBIORNIK",tank_open_cb);
+    lv_obj_t *network=button(scrSettings,624,432,124,76,"WI-FI / AOG",network_open_cb);
+    lv_obj_set_style_text_font(lv_obj_get_child(network,0),&lv_font_montserrat_14,0);
+    lv_obj_t *diagnostics=button(scrSettings,756,432,124,76,"DIAGNOSTYKA",diagnostics_open_cb);
+    lv_obj_set_style_text_font(lv_obj_get_child(diagnostics,0),&lv_font_montserrat_14,0);
+    lv_obj_t *tank=button(scrSettings,888,432,124,76,"ZBIORNIK",tank_open_cb);
+    lv_obj_set_style_text_font(lv_obj_get_child(tank,0),&lv_font_montserrat_14,0);
     quick_settings_refresh();dashboard_navigation(scrSettings,2);
 }
 
@@ -1895,6 +2038,9 @@ void ui_create()
 
 
     dashboard_navigation(scrSettingsDetail, 2);
+
+    // Osobny ekran sieciowy; nie zmienia ukladu ekranu glownego.
+    create_network_settings();
 
     scrNavigation = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scrNavigation, C_BG(), 0);
@@ -2482,6 +2628,7 @@ void ui_update_model()
 
 void ui_update()
 {
+    network_refresh();
     job_refresh();
     info_refresh();
     char buf[96];
