@@ -49,8 +49,8 @@ bool save(const char *ssid, const char *password, const char *hostIp) {
 
     Preferences prefs;
     if (!prefs.begin("agronet", false)) return false;
-    const bool ok = prefs.putString("ssid", ssid) == ssidLen &&
-                    prefs.putString("pass", password) == passLen &&
+    const bool ok = prefs.putString("ssid", ssid) > 0 &&
+                    prefs.putString("pass", password) > 0 &&
                     prefs.putString("host", hostIp) > 0;
     prefs.end();
     if (!ok) return false;
