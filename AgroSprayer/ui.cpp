@@ -1797,7 +1797,7 @@ static void network_keyboard_key_cb(lv_event_t *e)
         return;
     }
     if (key == -1) {
-        lv_textarea_del_char(networkKeyboardField);
+        lv_textarea_delete_char(networkKeyboardField);
         return;
     }
     if (key == -2) {
