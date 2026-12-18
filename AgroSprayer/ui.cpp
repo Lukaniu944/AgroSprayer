@@ -1714,6 +1714,12 @@ static void network_select_cb(lv_event_t *e)
 static void network_scan_cb(lv_event_t *)
 {
     if (!networkScanPanel || !networkScanStatus || !networkScanList) return;
+    if (gState.aogOk) {
+        set_label_text_if_changed(networkStatus,
+            "Skanowanie wstrzymane: najpierw zatrzymaj prace i zakoncz polaczenie AgOpenGPS.");
+        return;
+    }
+    if (networkScanActive) return;
     network_keyboard_hide();
     lv_obj_clear_flag(networkScanPanel, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clean(networkScanList);
