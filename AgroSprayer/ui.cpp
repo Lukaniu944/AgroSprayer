@@ -8,6 +8,7 @@
 #include "flowmeter.h"
 
 #include <lvgl.h>
+#include <WiFi.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -127,6 +128,13 @@ static lv_obj_t *scrSettingsDetail = nullptr;
 static lv_obj_t *scrNetworkSettings = nullptr;
 static lv_obj_t *networkSsid = nullptr, *networkPassword = nullptr, *networkHost = nullptr;
 static lv_obj_t *networkKeyboard = nullptr, *networkStatus = nullptr;
+static lv_obj_t *networkScanPanel = nullptr, *networkScanStatus = nullptr, *networkScanList = nullptr;
+static bool networkScanActive = false;
+struct NetworkScanEntry { char ssid[33]; int32_t rssi; bool secured; };
+static NetworkScanEntry networkScanEntries[20];
+static uint8_t networkScanCount = 0;
+static void network_scan_cb(lv_event_t *);
+static void network_select_cb(lv_event_t *);
 static void network_open_cb(lv_event_t *);
 static void network_refresh();
 static lv_obj_t *lblSettingsDetailTitle = nullptr;
@@ -1647,10 +1655,20 @@ static void nozzle_open_cb(lv_event_t *){
 }
 
 // Konfiguracja Wi-Fi i adresu komputera z AgOpenGPS.
-// Pola sa edytowane klawiatura ekranowa LVGL; haslo pozostaje zamaskowane.
-static void network_back_cb(lv_event_t *)
+static void network_scan_hide()
+{
+    if (networkScanPanel) lv_obj_add_flag(networkScanPanel, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void network_keyboard_hide()
 {
     if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void network_back_cb(lv_event_t *)
+{
+    network_keyboard_hide();
+    network_scan_hide();
     if (scrSettings) lv_screen_load(scrSettings);
 }
 
@@ -1658,6 +1676,7 @@ static void network_field_focus_cb(lv_event_t *e)
 {
     lv_obj_t *field = (lv_obj_t *)lv_event_get_target(e);
     if (!networkKeyboard || !field) return;
+    network_scan_hide();
     lv_keyboard_set_textarea(networkKeyboard, field);
     lv_obj_clear_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
 }
@@ -1666,15 +1685,125 @@ static void network_keyboard_event_cb(lv_event_t *e)
 {
     const lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
-        if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+        network_keyboard_hide();
         if (networkSsid) lv_obj_clear_state(networkSsid, LV_STATE_FOCUSED);
         if (networkPassword) lv_obj_clear_state(networkPassword, LV_STATE_FOCUSED);
         if (networkHost) lv_obj_clear_state(networkHost, LV_STATE_FOCUSED);
     }
 }
 
+static void network_select_cb(lv_event_t *e)
+{
+    const intptr_t index = (intptr_t)lv_event_get_user_data(e);
+    if (index < 0 || index >= networkScanCount || !networkSsid || !networkPassword) return;
+
+    const bool sameNetwork = strcmp(lv_textarea_get_text(networkSsid),
+                                    networkScanEntries[index].ssid) == 0;
+    lv_textarea_set_text(networkSsid, networkScanEntries[index].ssid);
+    if (!sameNetwork) lv_textarea_set_text(networkPassword, "");
+    network_scan_hide();
+    network_keyboard_hide();
+    if (networkStatus) {
+        set_label_text_if_changed(networkStatus,
+            networkScanEntries[index].secured
+                ? "Wybrano siec zabezpieczona. Wpisz haslo hotspotu."
+                : "Wybrano siec otwarta. Haslo nie jest wymagane.");
+    }
+}
+
+static void network_scan_cb(lv_event_t *)
+{
+    if (!networkScanPanel || !networkScanStatus || !networkScanList) return;
+    network_keyboard_hide();
+    lv_obj_clear_flag(networkScanPanel, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clean(networkScanList);
+    networkScanCount = 0;
+    networkScanActive = true;
+    set_label_text_if_changed(networkScanStatus, "Szukam dostepnych sieci Wi-Fi...");
+    lv_obj_add_flag(networkScanList, LV_OBJ_FLAG_HIDDEN);
+
+    const int16_t result = WiFi.scanNetworks(true, false);
+    if (result == WIFI_SCAN_FAILED) {
+        networkScanActive = false;
+        set_label_text_if_changed(networkScanStatus, "Nie mozna uruchomic skanowania. Sprobuj ponownie.");
+        return;
+    }
+}
+
+static void network_scan_update()
+{
+    if (!networkScanActive) return;
+    const int16_t found = WiFi.scanComplete();
+    if (found == WIFI_SCAN_RUNNING) return;
+    networkScanActive = false;
+
+    if (found == WIFI_SCAN_FAILED) {
+        set_label_text_if_changed(networkScanStatus, "Skanowanie nie powiodlo sie. Dotknij SZUKAJ SIECI.");
+        WiFi.scanDelete();
+        return;
+    }
+
+    for (int16_t i = 0; i < found; ++i) {
+        String name = WiFi.SSID(i);
+        if (name.length() == 0) continue;
+        const int32_t signal = WiFi.RSSI(i);
+        const bool secured = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+
+        int existing = -1;
+        for (uint8_t j = 0; j < networkScanCount; ++j) {
+            if (strcmp(networkScanEntries[j].ssid, name.c_str()) == 0) {
+                existing = j;
+                break;
+            }
+        }
+        if (existing >= 0) {
+            if (signal > networkScanEntries[existing].rssi) {
+                networkScanEntries[existing].rssi = signal;
+                networkScanEntries[existing].secured = secured;
+            }
+            continue;
+        }
+
+        uint8_t insertAt = 0;
+        while (insertAt < networkScanCount &&
+               networkScanEntries[insertAt].rssi >= signal) ++insertAt;
+        if (insertAt >= 20) continue;
+        const uint8_t newCount = networkScanCount < 20 ? networkScanCount + 1 : 20;
+        for (int j = (int)newCount - 1; j > (int)insertAt; --j)
+            networkScanEntries[j] = networkScanEntries[j - 1];
+        strlcpy(networkScanEntries[insertAt].ssid, name.c_str(),
+                sizeof(networkScanEntries[insertAt].ssid));
+        networkScanEntries[insertAt].rssi = signal;
+        networkScanEntries[insertAt].secured = secured;
+        networkScanCount = newCount;
+    }
+    WiFi.scanDelete();
+
+    lv_obj_clean(networkScanList);
+    if (networkScanCount == 0) {
+        set_label_text_if_changed(networkScanStatus, "Nie znaleziono sieci. Sprawdz hotspot i sprobuj ponownie.");
+    } else {
+        char summary[64];
+        snprintf(summary, sizeof(summary), "Znaleziono %u sieci - wybierz jedna:", (unsigned)networkScanCount);
+        set_label_text_if_changed(networkScanStatus, summary);
+        for (uint8_t i = 0; i < networkScanCount; ++i) {
+            char row[100];
+            snprintf(row, sizeof(row), "%s   %ld dBm   %s",
+                     networkScanEntries[i].ssid,
+                     (long)networkScanEntries[i].rssi,
+                     networkScanEntries[i].secured ? "[KLODka]" : "[OTWARTA]");
+            lv_obj_t *entry = button(networkScanList, 0, (int)i * 38, 884, 34,
+                                     row, network_select_cb, (void *)(intptr_t)i);
+            if (entry) lv_obj_set_style_text_font(lv_obj_get_child(entry, 0),
+                                                   &lv_font_montserrat_16, 0);
+        }
+    }
+    lv_obj_clear_flag(networkScanList, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void network_refresh()
 {
+    network_scan_update();
     if (!networkStatus) return;
     char text[100];
     snprintf(text, sizeof(text), "Wi-Fi: %s   |   AgOpenGPS: %s   |   UDP RX %u / TX %u",
@@ -1692,19 +1821,20 @@ static void network_save_cb(lv_event_t *)
                                      lv_textarea_get_text(networkHost));
     if (!saved) {
         set_label_text_if_changed(networkStatus,
-            "BLAD: sprawdz SSID, haslo (min. 8 znakow) i adres IP komputera.");
+            "BLAD: sprawdz SSID, haslo (puste lub min. 8 znakow) i adres IP.");
         return;
     }
     agronet::connect();
     network_refresh();
     set_label_text_if_changed(networkStatus, "ZAPISANO. Trwa laczenie z hotspotem...");
-    if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+    network_keyboard_hide();
+    network_scan_hide();
 }
 
 static void network_connect_cb(lv_event_t *)
 {
     if (!agronet::settings().configured) {
-        set_label_text_if_changed(networkStatus, "Najpierw wpisz SSID, haslo i IP komputera, potem ZAPISZ.");
+        set_label_text_if_changed(networkStatus, "Najpierw wybierz siec, wpisz haslo i IP, potem ZAPISZ.");
         return;
     }
     agronet::connect();
@@ -1718,7 +1848,8 @@ static void network_open_cb(lv_event_t *)
     if (networkSsid) lv_textarea_set_text(networkSsid, s.ssid);
     if (networkPassword) lv_textarea_set_text(networkPassword, s.password);
     if (networkHost) lv_textarea_set_text(networkHost, s.hostIp);
-    if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+    network_keyboard_hide();
+    network_scan_hide();
     network_refresh();
     lv_screen_load(scrNetworkSettings);
 }
@@ -1733,7 +1864,7 @@ static void create_network_settings()
     lv_obj_t *top = panel(scrNetworkSettings, 4, 4, 1016, 62, C_BORDER());
     button(top, 12, 9, 100, 44, "< WROC", network_back_cb);
     home_text(top, "WI-FI / AGOPENGPS", 136, 16, C_TEXT(), &home_font_24);
-    home_text(scrNetworkSettings, "Polacz ESP32 z hotspotem i wpisz adres IPv4 komputera z AgOpenGPS.",
+    home_text(scrNetworkSettings, "Wybierz hotspot, wpisz haslo i adres IPv4 komputera z AgOpenGPS.",
               34, 78, C_MUTED(), &lv_font_montserrat_16);
 
     home_text(scrNetworkSettings, "NAZWA SIECI (SSID)", 40, 112, C_TEXT(), &lv_font_montserrat_16);
@@ -1742,7 +1873,7 @@ static void create_network_settings()
     lv_obj_set_size(networkSsid, 700, 48);
     lv_textarea_set_one_line(networkSsid, true);
     lv_textarea_set_max_length(networkSsid, 32);
-    lv_textarea_set_placeholder_text(networkSsid, "Nazwa hotspotu iPhone");
+    lv_textarea_set_placeholder_text(networkSsid, "Wybierz z listy lub wpisz nazwe");
     lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     home_text(scrNetworkSettings, "HASLO HOTSPOTU", 40, 174, C_TEXT(), &lv_font_montserrat_16);
@@ -1764,11 +1895,24 @@ static void create_network_settings()
     lv_textarea_set_placeholder_text(networkHost, "Np. 172.20.10.2");
     lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
-    networkStatus = home_text(scrNetworkSettings, "Wpisz dane hotspotu i adres IP komputera.",
+    networkStatus = home_text(scrNetworkSettings, "Wybierz siec Wi-Fi, wpisz haslo i IP komputera.",
                               40, 282, C_GREEN(), &lv_font_montserrat_16);
-    button(scrNetworkSettings, 40, 314, 280, 38, "ZAPISZ I POLACZ", network_save_cb);
-    button(scrNetworkSettings, 334, 314, 250, 38, "POLACZ PONOWNIE", network_connect_cb);
-    button(scrNetworkSettings, 598, 314, 250, 38, "WROC DO USTAWIEN", network_back_cb);
+    button(scrNetworkSettings, 40, 314, 220, 38, "SZUKAJ SIECI", network_scan_cb);
+    button(scrNetworkSettings, 270, 314, 220, 38, "ZAPISZ I POLACZ", network_save_cb);
+    button(scrNetworkSettings, 500, 314, 220, 38, "POLACZ PONOWNIE", network_connect_cb);
+    button(scrNetworkSettings, 730, 314, 220, 38, "WROC DO USTAWIEN", network_back_cb);
+
+    networkScanPanel = panel(scrNetworkSettings, 54, 356, 916, 236, C_BORDER());
+    networkScanStatus = home_text(networkScanPanel, "Dotknij SZUKAJ SIECI, aby przeskanowac otoczenie.",
+                                  10, 5, C_TEXT(), &lv_font_montserrat_16);
+    networkScanList = lv_obj_create(networkScanPanel);
+    lv_obj_set_pos(networkScanList, 8, 32);
+    lv_obj_set_size(networkScanList, 900, 194);
+    lv_obj_set_style_bg_opa(networkScanList, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(networkScanList, 0, 0);
+    lv_obj_set_scroll_dir(networkScanList, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(networkScanList, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_add_flag(networkScanPanel, LV_OBJ_FLAG_HIDDEN);
 
     networkKeyboard = lv_keyboard_create(scrNetworkSettings);
     lv_obj_set_pos(networkKeyboard, 54, 356);
