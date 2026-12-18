@@ -1743,7 +1743,7 @@ static void create_network_settings()
     lv_textarea_set_one_line(networkSsid, true);
     lv_textarea_set_max_length(networkSsid, 32);
     lv_textarea_set_placeholder_text(networkSsid, "Nazwa hotspotu iPhone");
-    lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_FOCUSED, nullptr);
+    lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     home_text(scrNetworkSettings, "HASLO HOTSPOTU", 40, 174, C_TEXT(), &lv_font_montserrat_16);
     networkPassword = lv_textarea_create(scrNetworkSettings);
@@ -1753,7 +1753,7 @@ static void create_network_settings()
     lv_textarea_set_password_mode(networkPassword, true);
     lv_textarea_set_max_length(networkPassword, 63);
     lv_textarea_set_placeholder_text(networkPassword, "Haslo hotspotu (co najmniej 8 znakow)");
-    lv_obj_add_event_cb(networkPassword, network_field_focus_cb, LV_EVENT_FOCUSED, nullptr);
+    lv_obj_add_event_cb(networkPassword, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     home_text(scrNetworkSettings, "IP KOMPUTERA", 40, 236, C_TEXT(), &lv_font_montserrat_16);
     networkHost = lv_textarea_create(scrNetworkSettings);
@@ -1762,7 +1762,7 @@ static void create_network_settings()
     lv_textarea_set_one_line(networkHost, true);
     lv_textarea_set_max_length(networkHost, 15);
     lv_textarea_set_placeholder_text(networkHost, "Np. 172.20.10.2");
-    lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_FOCUSED, nullptr);
+    lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     networkStatus = home_text(scrNetworkSettings, "Wpisz dane hotspotu i adres IP komputera.",
                               40, 282, C_GREEN(), &lv_font_montserrat_16);
