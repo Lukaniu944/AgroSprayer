@@ -11,6 +11,7 @@
 #include <WiFi.h>
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <initializer_list>
 #include <Preferences.h>
@@ -128,6 +129,8 @@ static lv_obj_t *scrSettingsDetail = nullptr;
 static lv_obj_t *scrNetworkSettings = nullptr;
 static lv_obj_t *networkSsid = nullptr, *networkPassword = nullptr, *networkHost = nullptr;
 static lv_obj_t *networkKeyboard = nullptr, *networkStatus = nullptr;
+static lv_obj_t *networkKeyboardField = nullptr;
+static bool networkKeyboardShift = false, networkKeyboardSymbols = false;
 static lv_obj_t *networkScanPanel = nullptr, *networkScanStatus = nullptr, *networkScanList = nullptr;
 static bool networkScanActive = false;
 struct NetworkScanEntry { char ssid[33]; int32_t rssi; bool secured; };
@@ -1663,6 +1666,7 @@ static void network_scan_hide()
 static void network_keyboard_hide()
 {
     if (networkKeyboard) lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
+    networkKeyboardField = nullptr;
 }
 
 static void network_back_cb(lv_event_t *)
@@ -1672,32 +1676,140 @@ static void network_back_cb(lv_event_t *)
     if (scrSettings) lv_screen_load(scrSettings);
 }
 
+static void network_keyboard_key_cb(lv_event_t *e);
+
+static void network_keyboard_add_key(int x, int y, int w, const char *caption, int code)
+{
+    lv_obj_t *key = button(networkKeyboard, x, y, w, 40, caption,
+                           network_keyboard_key_cb, (void *)(intptr_t)code);
+    lv_obj_set_style_text_font(lv_obj_get_child(key, 0), &lv_font_montserrat_16, 0);
+}
+
+static void network_keyboard_render()
+{
+    if (!networkKeyboard) return;
+    lv_obj_clean(networkKeyboard);
+    const char *fieldName = networkKeyboardField == networkSsid ? "SSID" :
+                            networkKeyboardField == networkPassword ? "HASLO HOTSPOTU" : "ADRES IP KOMPUTERA";
+    char heading[80];
+    snprintf(heading, sizeof(heading), "KLAWIATURA - %s", fieldName);
+    home_text(networkKeyboard, heading, 18, 7, C_TEXT(), &lv_font_montserrat_16);
+
+    if (networkKeyboardField == networkHost) {
+        static const char *digits = "1234567890";
+        for (int i = 0; i < 10; ++i) {
+            char key[2] = {digits[i], 0};
+            network_keyboard_add_key(28 + i * 93, 36, 86, key, digits[i]);
+        }
+        const char *symbols[] = {".", ":", "-", "/", "WYCZYSC", "COFNIJ"};
+        const int codes[] = {'.', ':', '-', '/', -2, -1};
+        const int widths[] = {100, 100, 100, 100, 170, 170};
+        int x = 82;
+        for (int i = 0; i < 6; ++i) {
+            network_keyboard_add_key(x, 84, widths[i], symbols[i], codes[i]);
+            x += widths[i] + 8;
+        }
+        network_keyboard_add_key(420, 132, 180, "GOTOWE", -5);
+        return;
+    }
+
+    if (!networkKeyboardSymbols) {
+        const char *row1 = "qwertyuiop";
+        const char *row2 = "asdfghjkl";
+        const char *row3 = "zxcvbnm";
+        for (int i = 0; i < 10; ++i) {
+            char ch = networkKeyboardShift ? (char)toupper((unsigned char)row1[i]) : row1[i];
+            char key[2] = {ch, 0};
+            network_keyboard_add_key(28 + i * 93, 36, 86, key, (unsigned char)ch);
+        }
+        for (int i = 0; i < 9; ++i) {
+            char ch = networkKeyboardShift ? (char)toupper((unsigned char)row2[i]) : row2[i];
+            char key[2] = {ch, 0};
+            network_keyboard_add_key(74 + i * 98, 84, 90, key, (unsigned char)ch);
+        }
+        network_keyboard_add_key(72, 132, 100, "SHIFT", -3);
+        for (int i = 0; i < 7; ++i) {
+            char ch = networkKeyboardShift ? (char)toupper((unsigned char)row3[i]) : row3[i];
+            char key[2] = {ch, 0};
+            network_keyboard_add_key(180 + i * 88, 132, 80, key, (unsigned char)ch);
+        }
+        network_keyboard_add_key(804, 132, 148, "USUN", -1);
+    } else {
+        const char *row1 = "1234567890";
+        const char *row2 = "@#$%&*-+()";
+        const char *row3 = "!?/;:'";
+        for (int i = 0; i < 10; ++i) {
+            char key[2] = {row1[i], 0};
+            network_keyboard_add_key(28 + i * 93, 36, 86, key, (unsigned char)row1[i]);
+        }
+        for (int i = 0; i < 10; ++i) {
+            char key[2] = {row2[i], 0};
+            network_keyboard_add_key(28 + i * 93, 84, 86, key, (unsigned char)row2[i]);
+        }
+        for (int i = 0; i < 6; ++i) {
+            char key[2] = {row3[i], 0};
+            network_keyboard_add_key(164 + i * 98, 132, 90, key, (unsigned char)row3[i]);
+        }
+        network_keyboard_add_key(72, 132, 84, "ABC", -4);
+        network_keyboard_add_key(758, 132, 148, "USUN", -1);
+    }
+
+    network_keyboard_add_key(28, 180, 110, "?123 / ABC", -4);
+    network_keyboard_add_key(146, 180, 70, "-", '-');
+    network_keyboard_add_key(224, 180, 70, "_", '_');
+    network_keyboard_add_key(302, 180, 70, ".", '.');
+    network_keyboard_add_key(380, 180, 70, "@", '@');
+    network_keyboard_add_key(458, 180, 300, "SPACJA", ' ');
+    network_keyboard_add_key(766, 180, 70, ":", ':');
+    network_keyboard_add_key(844, 180, 110, "GOTOWE", -5);
+}
+
 static void network_keyboard_open(lv_obj_t *field)
 {
     if (!networkKeyboard || !field || !scrNetworkSettings) return;
     network_scan_hide();
-    lv_keyboard_set_mode(networkKeyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
-    lv_keyboard_set_textarea(networkKeyboard, field);
+    networkKeyboardField = field;
+    networkKeyboardShift = false;
+    networkKeyboardSymbols = false;
+    network_keyboard_render();
     lv_obj_clear_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(networkKeyboard);
     if (networkStatus)
-        set_label_text_if_changed(networkStatus, "KLAWIATURA AKTYWNA - wpisz tekst ponizej.");
+        set_label_text_if_changed(networkStatus, "Wpisz tekst na klawiaturze ekranowej.");
+}
+
+static void network_keyboard_key_cb(lv_event_t *e)
+{
+    if (!networkKeyboardField) return;
+    const int key = (int)(intptr_t)lv_event_get_user_data(e);
+    if (key == -5) {
+        network_keyboard_hide();
+        return;
+    }
+    if (key == -4) {
+        networkKeyboardSymbols = !networkKeyboardSymbols;
+        network_keyboard_render();
+        return;
+    }
+    if (key == -3) {
+        networkKeyboardShift = !networkKeyboardShift;
+        network_keyboard_render();
+        return;
+    }
+    if (key == -1) {
+        lv_textarea_delete_char(networkKeyboardField);
+        return;
+    }
+    if (key == -2) {
+        lv_textarea_set_text(networkKeyboardField, "");
+        return;
+    }
+    lv_textarea_add_char(networkKeyboardField, (uint32_t)(unsigned char)key);
 }
 
 static void network_field_focus_cb(lv_event_t *e)
 {
     network_keyboard_open((lv_obj_t *)lv_event_get_target(e));
-}
-
-static void network_keyboard_event_cb(lv_event_t *e)
-{
-    const lv_event_code_t code = lv_event_get_code(e);
-    if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
-        network_keyboard_hide();
-        if (networkSsid) lv_obj_clear_state(networkSsid, LV_STATE_FOCUSED);
-        if (networkPassword) lv_obj_clear_state(networkPassword, LV_STATE_FOCUSED);
-        if (networkHost) lv_obj_clear_state(networkHost, LV_STATE_FOCUSED);
-    }
 }
 
 static void network_select_cb(lv_event_t *e)
@@ -1892,7 +2004,7 @@ static void create_network_settings()
     // Otwieraj klawiature tylko po kliknieciu. LV_EVENT_FOCUSED jest celowo
     // pomijane: przypisanie pola do klawiatury moze samo wywolac fokus.
     lv_obj_add_flag(networkSsid, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(networkSsid, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     home_text(scrNetworkSettings, "HASLO HOTSPOTU", 40, 174, C_TEXT(), &lv_font_montserrat_16);
     networkPassword = lv_textarea_create(scrNetworkSettings);
@@ -1903,7 +2015,7 @@ static void create_network_settings()
     lv_textarea_set_max_length(networkPassword, 63);
     lv_textarea_set_placeholder_text(networkPassword, "Haslo hotspotu (co najmniej 8 znakow)");
     lv_obj_add_flag(networkPassword, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(networkPassword, network_field_focus_cb, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(networkPassword, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     home_text(scrNetworkSettings, "IP KOMPUTERA", 40, 236, C_TEXT(), &lv_font_montserrat_16);
     networkHost = lv_textarea_create(scrNetworkSettings);
@@ -1913,7 +2025,7 @@ static void create_network_settings()
     lv_textarea_set_max_length(networkHost, 15);
     lv_textarea_set_placeholder_text(networkHost, "Np. 172.20.10.2");
     lv_obj_add_flag(networkHost, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(networkHost, network_field_focus_cb, LV_EVENT_CLICKED, nullptr);
 
     networkStatus = home_text(scrNetworkSettings, "Wybierz siec Wi-Fi, wpisz haslo i IP komputera.",
                               40, 282, C_GREEN(), &lv_font_montserrat_16);
@@ -1934,12 +2046,9 @@ static void create_network_settings()
     lv_obj_set_scrollbar_mode(networkScanList, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_add_flag(networkScanPanel, LV_OBJ_FLAG_HIDDEN);
 
-    // Global top layer keeps the keyboard above every screen child and panel.
-    networkKeyboard = lv_keyboard_create(lv_layer_top());
-    lv_obj_set_pos(networkKeyboard, 54, 356);
-    lv_obj_set_size(networkKeyboard, 916, 236);
-    lv_keyboard_set_mode(networkKeyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
-    lv_obj_add_event_cb(networkKeyboard, network_keyboard_event_cb, LV_EVENT_ALL, nullptr);
+    // Wlasna klawiatura z przyciskow LVGL - ten sam sprawdzony mechanizm
+    // zdarzen CLICKED co dzialajaca klawiatura numeryczna AgroSprayer.
+    networkKeyboard = panel(lv_layer_top(), 22, 324, 980, 264, C_GREEN());
     lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
 }
 
