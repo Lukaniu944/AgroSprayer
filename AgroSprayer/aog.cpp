@@ -1,7 +1,6 @@
 #include "aog.h"
 #include "config.h"
 #include "wifi_config.h"
-#include "wifi_config.h"
 #include "board_config.h"
 #include "sprayer_state.h"
 #include "nozzle_model.h"
