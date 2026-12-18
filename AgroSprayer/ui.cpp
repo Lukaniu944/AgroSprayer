@@ -1808,9 +1808,9 @@ static void create_quick_settings()
     lv_obj_t *network=button(scrSettings,624,432,124,76,"WI-FI / AOG",network_open_cb);
     lv_obj_set_style_text_font(lv_obj_get_child(network,0),&lv_font_montserrat_16,0);
     lv_obj_t *diagnostics=button(scrSettings,756,432,124,76,"DIAGNOSTYKA",diagnostics_open_cb);
-    lv_obj_set_style_text_font(lv_obj_get_child(diagnostics,0),&lv_font_montserrat_14,0);
+    lv_obj_set_style_text_font(lv_obj_get_child(diagnostics,0),&lv_font_montserrat_16,0);
     lv_obj_t *tank=button(scrSettings,888,432,124,76,"ZBIORNIK",tank_open_cb);
-    lv_obj_set_style_text_font(lv_obj_get_child(tank,0),&lv_font_montserrat_14,0);
+    lv_obj_set_style_text_font(lv_obj_get_child(tank,0),&lv_font_montserrat_16,0);
     quick_settings_refresh();dashboard_navigation(scrSettings,2);
 }
 
