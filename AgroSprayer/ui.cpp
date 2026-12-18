@@ -11,6 +11,7 @@
 #include <WiFi.h>
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <initializer_list>
 #include <Preferences.h>
