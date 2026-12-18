@@ -1,5 +1,6 @@
 #include "aog.h"
 #include "config.h"
+#include "wifi_config.h"
 #include "board_config.h"
 #include "sprayer_state.h"
 #include "nozzle_model.h"
@@ -12,7 +13,7 @@ static agroaog::Session aogSession;
 static agroaog::AutoRecoveryGate aogRecovery;
 static agroaog::TelemetryGapLatch telemetryGap;
 bool aog_take_telemetry_gap() { return telemetryGap.take(); }
-static IPAddress broadcastIp(255,255,255,255);
+static IPAddress remoteAogIp(0,0,0,0);
 static uint32_t lastTx = 0;
 static bool pendingTx = false;
 static bool udpStarted = false;
@@ -27,15 +28,12 @@ static uint8_t sectionMask() {
     return m;
 }
 
-static void updateBroadcast() {
-    IPAddress ip = WiFi.localIP();
-    IPAddress mask = WiFi.subnetMask();
-    for (int i=0;i<4;i++) broadcastIp[i] = ip[i] | (uint8_t)(~mask[i]);
+static void updateRemoteAddress() {
+    remoteAogIp = agronet::remoteIp();
 }
 
 void aog_begin() {
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    agronet::begin();
 }
 
 void aog_send_switch_now() { if (!bench_test_active()) pendingTx = true; }
@@ -54,7 +52,7 @@ void aog_send_mode_now() {
 
 static void sendSwitch() {
     if (bench_test_active()) return;
-    if (WiFi.status() != WL_CONNECTED) return;
+    if (WiFi.status() != WL_CONNECTED || remoteAogIp == IPAddress(0,0,0,0)) return;
 
     uint8_t p[14];
     agroaog::makeRemoteSwitchPacket(
@@ -62,7 +60,7 @@ static void sendSwitch() {
         aogRecovery.permitsAuto(gState.autoMode, gState.aogOk),
         modeReset, sectionMask(), SECTION_COUNT, p);
 
-    if (udp.beginPacket(broadcastIp, AOG_TX_PORT) != 1) return;
+    if (udp.beginPacket(remoteAogIp, AOG_TX_PORT) != 1) return;
     if (udp.write(p,sizeof(p)) != sizeof(p)) { udp.endPacket(); return; }
     if (udp.endPacket() != 1) return;
     gState.txPackets++;
@@ -109,7 +107,7 @@ void aog_update() {
     }
     if (gState.wifiOk && !udpStarted) {
         aogSession.reset();
-        updateBroadcast();
+        updateRemoteAddress();
         udpStarted = udp.begin(AOG_RX_PORT) == 1;
     }
 
