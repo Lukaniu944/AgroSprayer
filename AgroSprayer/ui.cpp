@@ -1774,7 +1774,7 @@ static void create_network_settings()
     lv_obj_set_pos(networkKeyboard, 54, 356);
     lv_obj_set_size(networkKeyboard, 916, 236);
     lv_keyboard_set_mode(networkKeyboard, LV_KEYBOARD_MODE_TEXT_LOWER);
-    lv_keyboard_add_event_cb(networkKeyboard, network_keyboard_event_cb, LV_EVENT_ALL, nullptr);
+    lv_obj_add_event_cb(networkKeyboard, network_keyboard_event_cb, LV_EVENT_ALL, nullptr);
     lv_obj_add_flag(networkKeyboard, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -1806,7 +1806,7 @@ static void create_quick_settings()
     lv_obj_t *bench=button(scrSettings,624,316,388,104,"TEST NA BIURKU\nSymulacja predkosci i przeplywu",settings_detail_cb,(void *)"TEST NA BIURKU");
     lv_obj_set_style_text_font(lv_obj_get_child(bench,0),&home_font_18,0);
     lv_obj_t *network=button(scrSettings,624,432,124,76,"WI-FI / AOG",network_open_cb);
-    lv_obj_set_style_text_font(lv_obj_get_child(network,0),&lv_font_montserrat_14,0);
+    lv_obj_set_style_text_font(lv_obj_get_child(network,0),&lv_font_montserrat_16,0);
     lv_obj_t *diagnostics=button(scrSettings,756,432,124,76,"DIAGNOSTYKA",diagnostics_open_cb);
     lv_obj_set_style_text_font(lv_obj_get_child(diagnostics,0),&lv_font_montserrat_14,0);
     lv_obj_t *tank=button(scrSettings,888,432,124,76,"ZBIORNIK",tank_open_cb);
