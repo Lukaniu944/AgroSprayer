@@ -384,6 +384,7 @@ static void sprayer_section_cb(lv_event_t *e)
         return;
     }
 
+    nozzle_section_change_at(millis());
     sprayer_display_state().sections[i] = !sprayer_display_state().sections[i];
 
     // Natychmiastowa reakcja wizualna - bez czekania na ui_update().
